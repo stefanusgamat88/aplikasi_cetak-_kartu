@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "Data record of a student for RFID card printing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "nisn": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "maxLength": 150 },
+        "birthPlace": { "type": "string", "maxLength": 100 },
+        "birthDate": { "type": "string", "maxLength": 100 },
+        "major": { "type": "string", "maxLength": 100 },
+        "className": { "type": "string", "maxLength": 50 },
+        "address": { "type": "string", "maxLength": 300 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "photoUrl": { "type": "string", "maxLength": 500000 },
+        "rfidUid": { "type": "string", "maxLength": 64 },
+        "validUntil": { "type": "string", "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "selectedForPrint": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "nisn", "name"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Data record of a teacher / staff for GTK RFID card printing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "nuptk": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 150 },
+        "position": { "type": "string", "maxLength": 100 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "employmentStatus": { "type": "string", "maxLength": 50 },
+        "rank": { "type": "string", "maxLength": 50 },
+        "birthPlace": { "type": "string", "maxLength": 100 },
+        "birthDate": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 300 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "photoUrl": { "type": "string", "maxLength": 500000 },
+        "rfidUid": { "type": "string", "maxLength": 64 },
+        "validUntil": { "type": "string", "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "selectedForPrint": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "SchoolProfile": {
+      "title": "SchoolProfile",
+      "description": "School institution profile, signature, stamp, and rules",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 150 },
+        "npsn": { "type": "string", "maxLength": 30 },
+        "cardTitle": { "type": "string", "maxLength": 100 },
+        "cardSubtitle": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 100 },
+        "province": { "type": "string", "maxLength": 100 },
+        "postalCode": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "email": { "type": "string", "maxLength": 100 },
+        "website": { "type": "string", "maxLength": 100 },
+        "logoUrl": { "type": "string", "maxLength": 500000 },
+        "stampUrl": { "type": "string", "maxLength": 500000 },
+        "signatureUrl": { "type": "string", "maxLength": 500000 },
+        "headmasterName": { "type": "string", "maxLength": 150 },
+        "headmasterNip": { "type": "string", "maxLength": 50 },
+        "cardRules": { "type": "array" }
+      },
+      "required": ["name"]
+    },
+    "CardTemplate": {
+      "title": "CardTemplate",
+      "description": "Customizable Card Design layout template for Student or Teacher",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "targetType": { "type": "string", "enum": ["student", "teacher", "both"] },
+        "orientation": { "type": "string", "enum": ["portrait", "landscape"] },
+        "widthMm": { "type": "number" },
+        "heightMm": { "type": "number" },
+        "bgFrontType": { "type": "string" },
+        "bgFrontColor": { "type": "string" },
+        "bgFrontGradient": { "type": "string" },
+        "bgFrontImage": { "type": "string" },
+        "bgBackType": { "type": "string" },
+        "bgBackColor": { "type": "string" },
+        "bgBackGradient": { "type": "string" },
+        "bgBackImage": { "type": "string" },
+        "elementsFront": { "type": "array" },
+        "elementsBack": { "type": "array" },
+        "accentColor": { "type": "string" },
+        "secondaryColor": { "type": "string" },
+        "category": { "type": "string" }
+      },
+      "required": ["id", "name", "orientation"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Registered students collection with RFID and photo data"
+    },
+    "/teachers/{teacherId}": {
+      "schema": "Teacher",
+      "description": "Registered teachers and school staff collection"
+    },
+    "/school_profile/{profileId}": {
+      "schema": "SchoolProfile",
+      "description": "School institution information and header profile"
+    },
+    "/card_templates/{templateId}": {
+      "schema": "CardTemplate",
+      "description": "Customized and preset card templates"
+    }
+  }
+}

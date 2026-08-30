@@ -1,0 +1,10 @@
+{
+  "name": "Kartu Pelajar & Guru RFID Studio",
+  "description": "Aplikasi pembuatan dan cetak massal Kartu Pelajar & Kartu Guru RFID ISO/IEC 7810 dengan upload foto manual/webcam, sinkronisasi backend Firebase Firestore, custom template designer, import Excel, dan PDF 300 DPI siap cetak.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
