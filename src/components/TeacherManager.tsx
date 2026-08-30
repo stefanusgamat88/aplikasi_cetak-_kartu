@@ -15,6 +15,7 @@ import {
   Camera, 
   CreditCard,
   AlertCircle,
+  AlertTriangle,
   Eye,
   CheckCircle2,
   X,
@@ -55,6 +56,18 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
   const [isZipLoading, setIsZipLoading] = useState(false);
   const [zipMatches, setZipMatches] = useState<ZipPhotoMatch[]>([]);
   const [isMatcherOpen, setIsMatcherOpen] = useState(false);
+
+  // In-App Delete Confirmation Modal State
+  const [deleteDialog, setDeleteDialog] = useState<{
+    isOpen: boolean;
+    type: 'single' | 'bulk';
+    id?: string;
+    name?: string;
+    count?: number;
+  }>({
+    isOpen: false,
+    type: 'single'
+  });
 
   // Manual / Webcam Photo Upload Modal State
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
@@ -190,20 +203,36 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
     setIsAddModalOpen(false);
   };
 
-  // Delete teacher
-  const handleDeleteTeacher = (id: string) => {
-    if (window.confirm('Yakin ingin menghapus data guru/pegawai ini?')) {
-      onUpdateTeachers(teachers.filter(t => t.id !== id));
-    }
+  // Prompt single teacher delete
+  const handlePromptDeleteTeacher = (teacher: Teacher) => {
+    setDeleteDialog({
+      isOpen: true,
+      type: 'single',
+      id: teacher.id,
+      name: teacher.name
+    });
   };
 
-  // Bulk Delete selected
-  const handleDeleteSelected = () => {
-    const selectedIds = new Set(teachers.filter(t => t.selectedForPrint).map(t => t.id));
-    if (selectedIds.size === 0) return;
-    if (window.confirm(`Yakin ingin menghapus ${selectedIds.size} guru/pegawai terpilih?`)) {
-      onUpdateTeachers(teachers.filter(t => !selectedIds.has(t.id)));
+  // Prompt bulk delete selected teachers
+  const handlePromptDeleteSelected = () => {
+    const selectedCount = teachers.filter(t => t.selectedForPrint).length;
+    if (selectedCount === 0) return;
+    setDeleteDialog({
+      isOpen: true,
+      type: 'bulk',
+      count: selectedCount
+    });
+  };
+
+  // Confirm delete execution (single or bulk)
+  const handleConfirmDelete = () => {
+    if (deleteDialog.type === 'single' && deleteDialog.id) {
+      onUpdateTeachers(teachers.filter(t => t.id !== deleteDialog.id));
+    } else if (deleteDialog.type === 'bulk') {
+      const selectedIdSet = new Set(teachers.filter(t => t.selectedForPrint).map(t => t.id));
+      onUpdateTeachers(teachers.filter(t => !selectedIdSet.has(t.id)));
     }
+    setDeleteDialog({ isOpen: false, type: 'single' });
   };
 
   // Handle Excel Upload
@@ -420,7 +449,7 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
 
           {selectedForPrintCount > 0 && (
             <button
-              onClick={handleDeleteSelected}
+              onClick={handlePromptDeleteSelected}
               className="flex items-center gap-1.5 px-3 py-2 bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 text-xs font-semibold rounded-xl transition-all"
             >
               <Trash2 className="w-4 h-4" />
@@ -488,7 +517,7 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
               <span>Export Excel</span>
             </button>
             <button
-              onClick={handleDeleteSelected}
+              onClick={handlePromptDeleteSelected}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 text-xs font-semibold rounded-lg transition-all"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -670,7 +699,7 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
                           <Edit3 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleDeleteTeacher(teacher.id)}
+                          onClick={() => handlePromptDeleteTeacher(teacher)}
                           title="Hapus Guru"
                           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-all"
                         >
@@ -996,6 +1025,53 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
             setIsFormPhotoModalOpen(false);
           }}
         />
+      )}
+
+      {/* In-App Delete Confirmation Modal */}
+      {deleteDialog.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-6 space-y-5">
+            <div className="flex items-start gap-4">
+              <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 flex-shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-white">
+                  {deleteDialog.type === 'single' ? 'Hapus Data Guru / Pegawai?' : 'Hapus Data Guru Terpilih?'}
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {deleteDialog.type === 'single' ? (
+                    <>
+                      Apakah Anda yakin ingin menghapus data guru <strong className="text-white">{deleteDialog.name}</strong>? Tindakan ini akan menghapus data dari sistem dan cloud Firestore.
+                    </>
+                  ) : (
+                    <>
+                      Apakah Anda yakin ingin menghapus <strong className="text-rose-400">{deleteDialog.count}</strong> data guru & pegawai yang dipilih secara permanen?
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDeleteDialog({ isOpen: false, type: 'single' })}
+                className="px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition-all"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-lg shadow-rose-600/30 transition-all flex items-center gap-2"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Ya, Hapus Sekarang</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

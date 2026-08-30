@@ -35,7 +35,8 @@ import {
   saveSchoolProfileToCloud,
   saveTemplateToCloud
 } from './lib/firebase';
-import { RotateCcw, CheckCircle2 } from 'lucide-react';
+import { safeSaveData, safeLoadData, idbGet } from './lib/storage';
+import { RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 export default function App() {
   // Navigation
@@ -43,46 +44,33 @@ export default function App() {
   const [selectedSubjectForPreview, setSelectedSubjectForPreview] = useState<CardSubject | null>(null);
   const [previewTargetType, setPreviewTargetType] = useState<'student' | 'teacher'>('student');
   const [editorTargetType, setEditorTargetType] = useState<'student' | 'teacher'>('student');
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem('rfid_is_admin');
-    return saved !== null ? JSON.parse(saved) : true;
+    return safeLoadData('rfid_is_admin', true);
   });
 
   // Students Data State
   const [students, setStudents] = useState<Student[]>(() => {
-    try {
-      const saved = localStorage.getItem('rfid_students_data');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_STUDENTS;
+    return safeLoadData('rfid_students_data', DEFAULT_STUDENTS);
   });
 
   // Teachers Data State
   const [teachers, setTeachers] = useState<Teacher[]>(() => {
-    try {
-      const saved = localStorage.getItem('rfid_teachers_data');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_TEACHERS;
+    return safeLoadData('rfid_teachers_data', DEFAULT_TEACHERS);
   });
 
   // Active Student Template State (Completely decoupled from Teacher template)
   const [studentTemplate, setStudentTemplate] = useState<CardTemplate>(() => {
     try {
-      const saved = localStorage.getItem('rfid_active_student_template') || localStorage.getItem('rfid_active_template');
+      const saved = safeLoadData<any>('rfid_active_student_template', null) || safeLoadData<any>('rfid_active_template', null);
       if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.targetType === 'student' || !parsed.targetType) {
-          const photoEl = parsed.elementsFront?.find((e: any) => e.type === 'photo');
-          if (photoEl && (photoEl.height > 28 || photoEl.y - photoEl.height / 2 < 20 || parsed.id === 'template-portrait-modern')) {
-            const preset = PRESET_TEMPLATES.find(p => p.id === parsed.id && p.targetType !== 'teacher');
+        if (saved.targetType === 'student' || !saved.targetType) {
+          const photoEl = saved.elementsFront?.find((e: any) => e.type === 'photo');
+          if (photoEl && (photoEl.height > 28 || photoEl.y - photoEl.height / 2 < 20 || saved.id === 'template-portrait-modern')) {
+            const preset = PRESET_TEMPLATES.find(p => p.id === saved.id && p.targetType !== 'teacher');
             if (preset) return preset;
           }
-          return { ...parsed, targetType: 'student' };
+          return { ...saved, targetType: 'student' };
         }
       }
     } catch (e) {
@@ -94,12 +82,9 @@ export default function App() {
   // Active Teacher Template State (Completely decoupled from Student template)
   const [teacherTemplate, setTeacherTemplate] = useState<CardTemplate>(() => {
     try {
-      const saved = localStorage.getItem('rfid_active_teacher_template');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.targetType === 'teacher') {
-          return parsed;
-        }
+      const saved = safeLoadData<any>('rfid_active_teacher_template', null);
+      if (saved && saved.targetType === 'teacher') {
+        return saved;
       }
     } catch (e) {
       console.error(e);
@@ -109,22 +94,15 @@ export default function App() {
 
   // School Profile State
   const [school, setSchool] = useState<SchoolProfile>(() => {
-    try {
-      const saved = localStorage.getItem('rfid_school_profile');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_SCHOOL_PROFILE;
+    return safeLoadData('rfid_school_profile', DEFAULT_SCHOOL_PROFILE);
   });
 
   // Saved Templates list
   const [savedTemplates, setSavedTemplates] = useState<CardTemplate[]>(() => {
     try {
-      const saved = localStorage.getItem('rfid_saved_templates');
-      if (saved) {
-        const parsed: CardTemplate[] = JSON.parse(saved);
-        return parsed.map(t => {
+      const saved = safeLoadData<CardTemplate[] | null>('rfid_saved_templates', null);
+      if (saved && Array.isArray(saved)) {
+        return saved.map(t => {
           const fresh = PRESET_TEMPLATES.find(p => p.id === t.id);
           return fresh || t;
         });
@@ -135,31 +113,52 @@ export default function App() {
     return PRESET_TEMPLATES;
   });
 
+  // Load from IndexedDB on startup to recover full high-res datasets if localStorage was restricted
+  useEffect(() => {
+    async function loadFromIndexedDB() {
+      try {
+        const idbStudents = await idbGet<Student[]>('rfid_students_data');
+        if (idbStudents && Array.isArray(idbStudents) && idbStudents.length > 0) {
+          setStudents(idbStudents);
+        }
+        const idbTeachers = await idbGet<Teacher[]>('rfid_teachers_data');
+        if (idbTeachers && Array.isArray(idbTeachers) && idbTeachers.length > 0) {
+          setTeachers(idbTeachers);
+        }
+      } catch (err) {
+        console.warn('Error loading from IndexedDB:', err);
+      }
+    }
+    loadFromIndexedDB();
+  }, []);
+
   // Firebase Realtime Subscriptions
   useEffect(() => {
     const unsubStudents = subscribeStudentsFromCloud((cloudStudents) => {
       if (cloudStudents) {
         setStudents(cloudStudents);
-        localStorage.setItem('rfid_students_data', JSON.stringify(cloudStudents));
+        safeSaveData('rfid_students_data', cloudStudents);
       }
     });
 
     const unsubTeachers = subscribeTeachersFromCloud((cloudTeachers) => {
       if (cloudTeachers) {
         setTeachers(cloudTeachers);
-        localStorage.setItem('rfid_teachers_data', JSON.stringify(cloudTeachers));
+        safeSaveData('rfid_teachers_data', cloudTeachers);
       }
     });
 
     const unsubSchool = subscribeSchoolProfileFromCloud((cloudSchool) => {
       if (cloudSchool) {
         setSchool(cloudSchool);
+        safeSaveData('rfid_school_profile', cloudSchool);
       }
     });
 
     const unsubTemplates = subscribeTemplatesFromCloud((cloudTemplates) => {
       if (cloudTemplates && cloudTemplates.length > 0) {
         setSavedTemplates(cloudTemplates);
+        safeSaveData('rfid_saved_templates', cloudTemplates);
       }
     });
 
@@ -171,14 +170,14 @@ export default function App() {
     };
   }, []);
 
-  // Sync to LocalStorage and Cloud
+  // Sync to LocalStorage/IndexedDB and Cloud
   const handleUpdateStudents = (newStudents: Student[]) => {
     // Find deleted student IDs if any
     const newIdSet = new Set(newStudents.map(s => s.id));
     const deletedIds = students.filter(s => !newIdSet.has(s.id)).map(s => s.id);
     
     setStudents(newStudents);
-    localStorage.setItem('rfid_students_data', JSON.stringify(newStudents));
+    safeSaveData('rfid_students_data', newStudents);
     
     if (deletedIds.length > 0) {
       bulkDeleteStudentsFromCloud(deletedIds);
@@ -194,7 +193,7 @@ export default function App() {
     const deletedIds = teachers.filter(t => !newIdSet.has(t.id)).map(t => t.id);
 
     setTeachers(newTeachers);
-    localStorage.setItem('rfid_teachers_data', JSON.stringify(newTeachers));
+    safeSaveData('rfid_teachers_data', newTeachers);
     
     if (deletedIds.length > 0) {
       bulkDeleteTeachersFromCloud(deletedIds);
@@ -206,33 +205,33 @@ export default function App() {
 
   const handleUpdateSchool = (newSchool: SchoolProfile) => {
     setSchool(newSchool);
-    localStorage.setItem('rfid_school_profile', JSON.stringify(newSchool));
+    safeSaveData('rfid_school_profile', newSchool);
     saveSchoolProfileToCloud(newSchool);
   };
 
   const handleUpdateStudentTemplate = (newTemplate: CardTemplate) => {
     const finalized = { ...newTemplate, targetType: 'student' as const };
     setStudentTemplate(finalized);
-    localStorage.setItem('rfid_active_student_template', JSON.stringify(finalized));
+    safeSaveData('rfid_active_student_template', finalized);
     saveTemplateToCloud(finalized);
   };
 
   const handleUpdateTeacherTemplate = (newTemplate: CardTemplate) => {
     const finalized = { ...newTemplate, targetType: 'teacher' as const };
     setTeacherTemplate(finalized);
-    localStorage.setItem('rfid_active_teacher_template', JSON.stringify(finalized));
+    safeSaveData('rfid_active_teacher_template', finalized);
     saveTemplateToCloud(finalized);
   };
 
   const handleSaveTemplatePreset = (newTemplate: CardTemplate) => {
     const updated = [newTemplate, ...savedTemplates.filter(t => t.id !== newTemplate.id)];
     setSavedTemplates(updated);
-    localStorage.setItem('rfid_saved_templates', JSON.stringify(updated));
+    safeSaveData('rfid_saved_templates', updated);
     saveTemplateToCloud(newTemplate);
   };
 
   useEffect(() => {
-    localStorage.setItem('rfid_is_admin', JSON.stringify(isAdminMode));
+    safeSaveData('rfid_is_admin', isAdminMode);
   }, [isAdminMode]);
 
   // Handlers for preview navigation
@@ -250,18 +249,16 @@ export default function App() {
     setActiveTab('preview3d');
   };
 
-  // Reset to initial demo data
-  const handleResetDemoData = () => {
-    if (window.confirm('Reset semua data kembali ke data contoh bawaan sistem? Data kustom Anda akan diperbarui.')) {
-      handleUpdateStudents(DEFAULT_STUDENTS);
-      handleUpdateTeachers(DEFAULT_TEACHERS);
-      handleUpdateStudentTemplate(TEMPLATE_PORTRAIT);
-      handleUpdateTeacherTemplate(TEMPLATE_TEACHER_PORTRAIT);
-      handleUpdateSchool(DEFAULT_SCHOOL_PROFILE);
-      setSavedTemplates(PRESET_TEMPLATES);
-      localStorage.setItem('rfid_saved_templates', JSON.stringify(PRESET_TEMPLATES));
-      alert('Data berhasil di-reset ke pengaturan standar dan tersinkron ke cloud.');
-    }
+  // Reset to initial demo data execution
+  const handleConfirmReset = () => {
+    handleUpdateStudents(DEFAULT_STUDENTS);
+    handleUpdateTeachers(DEFAULT_TEACHERS);
+    handleUpdateStudentTemplate(TEMPLATE_PORTRAIT);
+    handleUpdateTeacherTemplate(TEMPLATE_TEACHER_PORTRAIT);
+    handleUpdateSchool(DEFAULT_SCHOOL_PROFILE);
+    setSavedTemplates(PRESET_TEMPLATES);
+    safeSaveData('rfid_saved_templates', PRESET_TEMPLATES);
+    setIsResetModalOpen(false);
   };
 
   const selectedForPrintCount = 
@@ -380,8 +377,8 @@ export default function App() {
 
           <div className="flex items-center gap-4">
             <button
-              onClick={handleResetDemoData}
-              className="text-slate-500 hover:text-slate-300 flex items-center gap-1 transition-colors"
+              onClick={() => setIsResetModalOpen(true)}
+              className="text-slate-500 hover:text-slate-300 flex items-center gap-1 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Data Demo</span>
@@ -394,6 +391,45 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Reset Confirmation Modal */}
+      {isResetModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-6 space-y-5">
+            <div className="flex items-start gap-4">
+              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-400 flex-shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-white">
+                  Reset Semua Data ke Pengaturan Awal?
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Tindakan ini akan mengembalikan data Siswa, Guru, Template Kartu, dan Profil Sekolah ke data bawaan demo sistem. Perubahan kustom Anda akan digantikan.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsResetModalOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition-all"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="px-5 py-2 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl shadow-lg shadow-amber-400/20 transition-all flex items-center gap-2"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Ya, Reset Data Sekarang</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
